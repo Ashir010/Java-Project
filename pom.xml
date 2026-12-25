@@ -41,14 +41,14 @@
         <dependency>
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-core</artifactId>
-            <version>2.9.2</version>
+            <version>3.2.2</version>
         </dependency>
 
         <!-- Apache Tika: extracts text from PDF and DOCX resumes -->
         <dependency>
             <groupId>org.apache.tika</groupId>
             <artifactId>tika-parsers-standard-package</artifactId>
-            <version>2.9.2</version>
+            <version>3.2.2</version>
         </dependency>
 
         <!-- Silences the "no SLF4J provider" warning that Tika would otherwise print -->
