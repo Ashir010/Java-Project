@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS internships (
   description    TEXT,
   stipend        DECIMAL(10,2) NOT NULL DEFAULT 0,
   duration_weeks INT NOT NULL,
+  start_date     DATE NOT NULL,
   deadline       DATE NOT NULL,
   status         ENUM('OPEN','CLOSED') NOT NULL DEFAULT 'OPEN',
   created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

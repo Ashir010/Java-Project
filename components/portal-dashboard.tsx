@@ -18,6 +18,7 @@ type Application = {
   application_id: number; student_id?: number; full_name?: string; email?: string;
   phone?: string; course?: string; skills?: string; has_resume?: number | boolean;
   internship_id: number; title: string; company_name: string; applied_on: string;
+  duration_weeks?: number; start_date?: string;
   status: "APPLIED" | "SHORTLISTED" | "SELECTED" | "REJECTED" | "COMPLETED";
 };
 type Logbook = {
@@ -162,7 +163,7 @@ export function PortalDashboard({ initialUser }: { initialUser: User }) {
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
-    window.location.assign("/login");
+    window.location.assign(user.role === "ADMIN" ? "/admin/login" : "/login");
   }
 
   const user = data?.user ?? initialUser;
@@ -181,9 +182,9 @@ export function PortalDashboard({ initialUser }: { initialUser: User }) {
   }
 
   return (
-    <div className="portal-shell">
+    <div className={`portal-shell${(page === "browse" || page === "logbook" || page === "documents") && user.role === "STUDENT" ? " portal-shell-legacy" : ""}`}>
       <aside className="sidebar">
-        <a className="wordmark sidebar-brand" href="/dashboard">
+        <a className="wordmark sidebar-brand" href={user.role === "ADMIN" ? "/admin/dashboard" : "/dashboard"}>
           <span className="brand-mark">IP</span>
           <span>Internship Portal</span>
         </a>
@@ -242,14 +243,15 @@ export function PortalDashboard({ initialUser }: { initialUser: User }) {
               {page === "profile" && data.profile && (
                 <ProfilePage profile={data.profile} onSubmit={(event) => void submit(event, "save_profile")} onUpload={uploadResume} />
               )}
-              {page === "browse" && <BrowsePage internships={data.internships} onApply={(id) => run("apply", { internship_id: id }, "Apply for this internship?")} />}
+              {page === "browse" && <BrowsePage internships={data.internships} onApply={(id) => run("apply", { internship_id: id }, "Apply for this internship?")} onRefresh={() => void refresh()} />}
               {page === "applications" && <ApplicationsPage applications={data.applications} />}
-              {page === "logbook" && <StudentLogbookPage applications={data.applications} logbooks={data.logbooks} onSubmit={(event) => void submit(event, "submit_logbook")} />}
+              {page === "logbook" && <StudentLogbookPage applications={data.applications} logbooks={data.logbooks} onSubmit={(event) => void submit(event, "submit_logbook")} onRefresh={() => void refresh()} onBrowse={() => setPage("browse")} />}
               {page === "documents" && (
                 <DocumentsPage
                   documents={data.documents}
                   admin={user.role === "ADMIN"}
                   onDelete={(id) => run("delete_document", { document_id: id }, "Delete this issued document?")}
+                  onRefresh={() => void refresh()}
                 />
               )}
               {page === "companies" && user.role === "ADMIN" && (
@@ -384,22 +386,51 @@ function ProfilePage({ profile, onSubmit, onUpload }: { profile: Profile; onSubm
   );
 }
 
-function BrowsePage({ internships, onApply }: { internships: Internship[]; onApply: (id: number) => void }) {
+function BrowsePage({ internships, onApply, onRefresh }: { internships: Internship[]; onApply: (id: number) => void; onRefresh: () => void }) {
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [companyAscending, setCompanyAscending] = useState(true);
+
+  const filtered = useMemo(() => {
+    const search = query.trim().toLocaleLowerCase();
+    return internships
+      .filter((item) => !search || [item.title, item.company_name, item.industry, item.description].some((value) => value?.toLocaleLowerCase().includes(search)))
+      .sort((a, b) => companyAscending ? a.company_name.localeCompare(b.company_name) : b.company_name.localeCompare(a.company_name));
+  }, [internships, query, companyAscending]);
+
+  const selected = internships.find((item) => item.internship_id === selectedId) ?? null;
+
   return (
-    <>
-      <SectionHeading title="Find an opportunity" text="Browse open internships and apply before the deadline." />
-      {internships.length ? <div className="listing-grid">{internships.map((item) => (
-        <article className="listing-panel" key={item.internship_id}>
-          <div className="listing-top"><span className="company-monogram">{item.company_name.slice(0, 1).toUpperCase()}</span><span className="subtle-label">{item.industry || "Internship"}</span></div>
-          <h3>{item.title}</h3><p className="listing-company">{item.company_name}</p>
-          <p className="listing-description">{item.description || "Details will be shared by the company."}</p>
-          <div className="listing-facts"><span>{money(item.stipend)}<small>monthly stipend</small></span><span>{item.duration_weeks} weeks<small>duration</small></span></div>
-          <div className="listing-footer"><span>Apply by {dateLabel(item.deadline)}</span>
-            {item.applied ? <Status value="APPLIED" /> : <button className="button button-primary button-small" onClick={() => onApply(item.internship_id)}>Apply</button>}
-          </div>
-        </article>
-      ))}</div> : <Empty>There are no open internships right now. Check again soon.</Empty>}
-    </>
+    <section className="browse-workspace" aria-label="Browse internships">
+      <input
+        className="browse-search"
+        type="search"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Search..."
+        aria-label="Search internships"
+      />
+      <div className="browse-table-frame">
+        <div className="table-scroll browse-table-scroll">
+          <table className="browse-table">
+            <thead><tr><th>Title</th><th><button className="sort-column" onClick={() => setCompanyAscending((value) => !value)}>Company <span aria-hidden="true">⌄</span></button></th><th>Stipend (INR)</th><th>Duration</th><th>Deadline</th><th>Status</th></tr></thead>
+            <tbody>{filtered.map((item) => <tr key={item.internship_id} className={item.internship_id === selectedId ? "browse-row-selected" : ""} onClick={() => setSelectedId(item.internship_id)} aria-selected={item.internship_id === selectedId}>
+              <td>{item.title}</td><td>{item.company_name}</td><td>{Number(item.stipend).toLocaleString("en-IN")}</td><td>{item.duration_weeks} weeks</td><td>{dateLabel(item.deadline)}</td><td>{item.applied ? "Applied" : item.status === "CLOSED" ? "Closed" : "Open"}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>
+      </div>
+      <footer className="browse-actions">
+        <div><button className="browse-action" onClick={() => selected && setDetailsOpen(true)} disabled={!selected}>View Details</button><button className="browse-action" onClick={() => selected && onApply(selected.internship_id)} disabled={!selected || Boolean(selected?.applied) || selected?.status === "CLOSED"}>Apply</button><button className="browse-action" onClick={onRefresh}>Refresh</button></div>
+        <span>{filtered.length} record{filtered.length === 1 ? "" : "s"}</span>
+      </footer>
+      {detailsOpen && selected && <div className="browse-dialog-backdrop" role="presentation" onMouseDown={() => setDetailsOpen(false)}><section className="browse-dialog" role="dialog" aria-modal="true" aria-labelledby="internship-details-title" onMouseDown={(event) => event.stopPropagation()}>
+        <div><h2 id="internship-details-title">{selected.title}</h2><p>{selected.company_name}</p></div><button className="browse-dialog-close" onClick={() => setDetailsOpen(false)} aria-label="Close details">×</button>
+        <dl><div><dt>Stipend</dt><dd>{money(selected.stipend)}</dd></div><div><dt>Duration</dt><dd>{selected.duration_weeks} weeks</dd></div><div><dt>Deadline</dt><dd>{dateLabel(selected.deadline)}</dd></div></dl>
+        <p className="browse-dialog-description">{selected.description || "Details will be shared by the company."}</p>
+      </section></div>}
+    </section>
   );
 }
 
@@ -409,7 +440,7 @@ function ApplicationsPage({ applications }: { applications: Application[] }) {
   </section>;
 }
 
-function StudentLogbookPage({ applications, logbooks, onSubmit }: { applications: Application[]; logbooks: Logbook[]; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+function LegacyStudentLogbookPage({ applications, logbooks, onSubmit }: { applications: Application[]; logbooks: Logbook[]; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
   const active = applications.filter((application) => application.status === "SELECTED");
   return (
     <div className="dashboard-columns logbook-layout">
@@ -429,11 +460,70 @@ function StudentLogbookPage({ applications, logbooks, onSubmit }: { applications
   );
 }
 
-function DocumentsPage({ documents, admin, onDelete }: { documents: DocumentRecord[]; admin: boolean; onDelete: (id: number) => void }) {
-  return <section className="surface-panel"><SectionHeading title={admin ? "Issued documents" : "Your documents"} text="Offer letters and completion certificates are stored securely." />
+function weekDates(startDate: string | undefined, weekNo: number): string {
+  if (!startDate) return "Not available";
+  const start = new Date(`${String(startDate).slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(start.getTime())) return "Not available";
+  start.setDate(start.getDate() + (weekNo - 1) * 7);
+  const end = new Date(start);
+  end.setDate(end.getDate() + 6);
+  const formatter = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" });
+  return `${formatter.format(start)} – ${formatter.format(end)}`;
+}
+
+function StudentLogbookPage({ applications, logbooks, onSubmit, onRefresh, onBrowse }: { applications: Application[]; logbooks: Logbook[]; onSubmit: (event: FormEvent<HTMLFormElement>) => void; onRefresh: () => void; onBrowse: () => void }) {
+  const active = applications.filter((application) => application.status === "SELECTED");
+  const [query, setQuery] = useState("");
+  const [applicationId, setApplicationId] = useState("");
+  const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
+  const selected = active.find((item) => item.application_id === Number(applicationId));
+  const selectedEntries = logbooks.filter((entry) => entry.application_id === selected?.application_id);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const rows = selected ? Array.from({ length: selected.duration_weeks ?? 0 }, (_, index) => {
+    const weekNo = index + 1;
+    const entry = selectedEntries.find((item) => item.week_no === weekNo);
+    const starts = selected.start_date ? new Date(`${String(selected.start_date).slice(0, 10)}T12:00:00`) : null;
+    if (starts) starts.setDate(starts.getDate() + index * 7);
+    const state = entry ? (entry.grade === null ? "Submitted" : "Graded") : starts && starts > today ? "Upcoming" : "Ready";
+    return { weekNo, entry, state, dates: weekDates(selected.start_date, weekNo) };
+  }).filter((row) => !query.trim() || `${row.weekNo} ${row.dates} ${row.state} ${row.entry?.remarks ?? ""}`.toLowerCase().includes(query.trim().toLowerCase())) : [];
+  const selectedRow = rows.find((row) => row.weekNo === selectedWeek);
+  const entryIsLocked = selectedRow?.entry?.grade !== null && selectedRow?.entry?.grade !== undefined;
+
+  return <section className="logbook-workspace" aria-label="Weekly logbook">
+    <div className="logbook-controls"><input className="logbook-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search..." aria-label="Search logbook" />
+      <select className="logbook-internship-select" value={applicationId} onChange={(event) => { setApplicationId(event.target.value); setSelectedWeek(null); }} aria-label="Select internship"><option value="">Select an internship</option>{active.map((item) => <option key={item.application_id} value={item.application_id}>{item.title} — {item.company_name}</option>)}</select>
+    </div>
+    <div className="logbook-table-frame"><div className="table-scroll logbook-table-scroll"><table className="logbook-table"><thead><tr><th>Week</th><th>Dates</th><th>Status</th><th>Grade</th><th>Remarks</th></tr></thead><tbody>{rows.map((row) => <tr key={row.weekNo} className={selectedWeek === row.weekNo ? "logbook-row-selected" : ""} onClick={() => setSelectedWeek(row.weekNo)}><td>Week {row.weekNo}</td><td>{row.dates}</td><td>{row.state}</td><td>{row.entry?.grade ?? ""}</td><td>{row.entry?.remarks ?? ""}</td></tr>)}</tbody></table>{!selected && <div className="logbook-empty-state"><strong>{active.length ? "Choose a selected internship above" : "Your weekly logbook will appear here"}</strong><span>{active.length ? "Select an internship to view its scheduled weeks and entries." : "Apply for an internship first. Once an administrator selects your application, its weeks become available here."}</span>{!active.length && <button className="logbook-empty-action" type="button" onClick={onBrowse}>Browse Internships</button>}</div>}</div></div>
+    <p className="logbook-selection-message">{selected ? selectedWeek ? `Week ${selectedWeek} selected for ${selected.title}.` : "Select a week to write or update your entry." : "You have no selected internships yet."}</p>
+    <form className="logbook-entry-form" onSubmit={onSubmit}><input type="hidden" name="application_id" value={applicationId} /><input type="hidden" name="week_no" value={selectedWeek ?? ""} />
+      <textarea name="summary" key={`${applicationId}-${selectedWeek}-${selectedRow?.entry?.entry_id ?? "new"}`} defaultValue={selectedRow?.entry?.summary} disabled={!selectedRow || entryIsLocked} minLength={20} maxLength={2000} required aria-label="Weekly logbook entry" placeholder={selectedRow ? "Describe what you worked on this week..." : "Select an internship and week to add an entry."} />
+      <p>The logbook opens after the admin marks your application as Selected.</p>
+      <div className="logbook-actions"><button className="logbook-action" type="submit" disabled={!selectedRow || entryIsLocked}>Submit Entry</button><button className="logbook-action" type="button" onClick={onRefresh}>Refresh</button><span>{rows.length} record{rows.length === 1 ? "" : "s"}</span></div>
+    </form>
+  </section>;
+}
+
+function DocumentsPage({ documents, admin, onDelete, onRefresh }: { documents: DocumentRecord[]; admin: boolean; onDelete: (id: number) => void; onRefresh: () => void }) {
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const filtered = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    return documents.filter((doc) => !search || [doc.doc_type, doc.title, doc.company_name, doc.reference_no].some((value) => value.toLowerCase().includes(search)));
+  }, [documents, query]);
+  const selected = documents.find((doc) => doc.document_id === selectedId) ?? null;
+
+  if (!admin) return <section className="documents-workspace" aria-label="My documents">
+    <input className="documents-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search..." aria-label="Search documents" />
+    <div className="documents-table-frame"><div className="table-scroll documents-table-scroll"><table className="documents-table"><thead><tr><th>Document</th><th>Internship</th><th>Company</th><th>Reference</th><th>Issued on</th></tr></thead><tbody>{filtered.map((doc) => <tr key={doc.document_id} className={doc.document_id === selectedId ? "documents-row-selected" : ""} onClick={() => setSelectedId(doc.document_id)}><td>{doc.doc_type === "OFFER_LETTER" ? "Offer Letter" : "Completion Certificate"}</td><td>{doc.title}</td><td>{doc.company_name}</td><td>{doc.reference_no}</td><td>{dateLabel(doc.issued_on)}</td></tr>)}</tbody></table>{!filtered.length && <div className="documents-empty-state"><strong>{documents.length ? "No matching documents" : "No documents have been issued yet"}</strong><span>{documents.length ? "Try a different search term." : "Your offer letter appears after an administrator selects your application. Your completion certificate appears after the internship is completed."}</span></div>}</div></div>
+    <footer className="documents-actions"><div>{selected ? <><a className="documents-action" href={`/api/file?type=document&documentId=${selected.document_id}&inline=1`} target="_blank" rel="noreferrer">Open</a><a className="documents-action" href={`/api/file?type=document&documentId=${selected.document_id}`} download>Save a Copy</a></> : <><button className="documents-action" disabled>Open</button><button className="documents-action" disabled>Save a Copy</button></>}<button className="documents-action" onClick={onRefresh}>Refresh</button></div><span>{filtered.length} record{filtered.length === 1 ? "" : "s"}</span></footer>
+  </section>;
+
+  return <section className="surface-panel"><SectionHeading title="Issued documents" text="Offer letters and completion certificates are stored securely." />
     {documents.length ? <div className="table-scroll"><table><thead><tr>{admin && <th>Student</th>}<th>Document</th><th>Internship</th><th>Reference</th><th>Issued</th><th /></tr></thead><tbody>
       {documents.map((doc) => <tr key={doc.document_id}>{admin && <td>{doc.full_name}</td>}<td>{doc.doc_type === "OFFER_LETTER" ? "Offer letter" : "Completion certificate"}</td><td>{doc.title} at {doc.company_name}</td><td>{doc.reference_no}</td><td>{dateLabel(doc.issued_on)}</td><td className="row-actions"><a className="text-button" href={`/api/file?type=document&documentId=${doc.document_id}`}>Download</a>{admin && <button className="text-button text-danger" onClick={() => onDelete(doc.document_id)}>Delete</button>}</td></tr>)}
-    </tbody></table></div> : <Empty>{admin ? "Documents you issue will appear here." : "Documents issued to you will appear here."}</Empty>}
+    </tbody></table></div> : <Empty>Documents you issue will appear here.</Empty>}
   </section>;
 }
 

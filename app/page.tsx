@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 
 export default async function HomePage() {
-  if (await getSession()) redirect("/dashboard");
+  const user = await getCurrentUser();
+  if (user) redirect(user.role === "ADMIN" ? "/admin/dashboard" : "/dashboard");
 
   return (
     <main className="landing-page">
@@ -12,7 +13,7 @@ export default async function HomePage() {
           <span className="brand-mark">IP</span>
           <span>Internship Portal</span>
         </Link>
-        <nav><Link href="/login">Sign in</Link><Link className="button button-primary button-small" href="/register">Create account</Link></nav>
+        <nav><Link href="/admin/login">Administrator sign in</Link><Link href="/login">Student sign in</Link><Link className="button button-primary button-small" href="/register">Create account</Link></nav>
       </header>
       <section className="landing-hero">
         <div className="landing-copy">

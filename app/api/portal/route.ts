@@ -63,7 +63,7 @@ async function loadStudentData(user: SessionUser) {
       [user.userId],
     ),
     queryRows<RowDataPacket>(
-      `SELECT a.application_id, a.internship_id, i.title, c.company_name, a.applied_on, a.status,
+      `SELECT a.application_id, a.internship_id, i.title, c.company_name, i.duration_weeks, i.start_date, a.applied_on, a.status,
               COALESCE(h.last_change, a.applied_on) AS last_update
        FROM applications a JOIN internships i ON i.internship_id = a.internship_id
        JOIN companies c ON c.company_id = i.company_id

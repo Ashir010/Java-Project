@@ -20,6 +20,10 @@ export async function POST(request: Request) {
     const body = await readJson(request);
     const email = requireString(body, "email", 100).toLowerCase();
     const password = requireString(body, "password", 72);
+    const role = body.role;
+    if (role !== "ADMIN" && role !== "STUDENT") {
+      throw new AppError("Choose a valid account type.");
+    }
     if (!isValidEmail(email)) throw new AppError("Please enter a valid email address.");
 
     const users = await queryRows<UserRow>(
@@ -27,7 +31,7 @@ export async function POST(request: Request) {
       [email],
     );
     const user = users[0];
-    if (!user || !(await compare(password, user.password_hash))) {
+    if (!user || user.role !== role || !(await compare(password, user.password_hash))) {
       throw new AppError("Invalid email or password.", 401);
     }
     if (!user.is_active) {
