@@ -53,10 +53,11 @@ export async function GET(request: NextRequest) {
       : pathname.toLowerCase().endsWith(".docx")
         ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         : "application/pdf";
+    const inline = type === "document" && request.nextUrl.searchParams.get("inline") === "1";
     return new NextResponse(result.stream, {
       headers: {
         "Content-Type": contentType,
-        "Content-Disposition": `attachment; filename="${downloadName}"`,
+        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${downloadName}"`,
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store",
       },

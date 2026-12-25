@@ -1,8 +1,9 @@
 import { AuthForm } from "@/components/auth-form";
-import { getSession } from "@/lib/auth";
+import { getCurrentUser } from "@/lib/auth";
 import { redirect } from "next/navigation";
 
 export default async function LoginPage() {
-  if (await getSession()) redirect("/dashboard");
+  const user = await getCurrentUser();
+  if (user) redirect(user.role === "ADMIN" ? "/admin/dashboard" : "/dashboard");
   return <AuthForm mode="login" />;
 }
