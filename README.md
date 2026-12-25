@@ -3,7 +3,7 @@
 A Java Swing desktop application for managing internships, backed by MySQL.
 
 ## Tech stack
-- Java 17, Maven
+- Java 25 (LTS), Maven
 - Swing + [FlatLaf](https://www.formdev.com/flatlaf/) look and feel
 - MySQL (JDBC via `mysql-connector-j`)
 - BCrypt password hashing (jBCrypt)
