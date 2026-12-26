@@ -55,6 +55,26 @@ public class ApplicationReviewDAO {
         return list;
     }
 
+    /** Newest applications first, limited for the admin overview. */
+    public List<ApplicationRecord> findRecent(int limit) throws SQLException {
+        if (limit < 1) {
+            throw new IllegalArgumentException("The application limit must be positive.");
+        }
+
+        String sql = SELECT_BASE + " ORDER BY a.applied_on DESC, a.application_id DESC LIMIT ?";
+        List<ApplicationRecord> list = new ArrayList<>();
+        try (Connection con = DBConnection.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, limit);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(map(rs));
+                }
+            }
+        }
+        return list;
+    }
+
     /**
      * Changes the status only if it is still the one the admin saw (expected), and records the change
      * in application_history, in one transaction. Returns false if someone changed it in the meantime.
