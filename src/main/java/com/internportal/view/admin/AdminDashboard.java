@@ -9,8 +9,8 @@ public class AdminDashboard extends DashboardFrame {
     public AdminDashboard() {
         super("Admin Dashboard", Role.ADMIN);
 
-        addPage("Overview", new PlaceholderPanel("Overview & Reports"));
-        addPage("Students", new PlaceholderPanel("Students"));
+        addPage("Overview", new AdminOverviewPanel(() -> showPage("Applications")));
+        addPage("Students", new StudentsPanel());
         addPage("Companies & Internships", new CompaniesInternshipsPanel());
         addPage("Applications", new ApplicationsPanel());
         addPage("Logbooks", new LogbookReviewPanel());
